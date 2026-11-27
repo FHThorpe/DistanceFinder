@@ -5,7 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Distance Finder">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#2c5f2d">
 <link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Distance & Direction Finder</title>
 <style>
   * { box-sizing: border-box; }
@@ -80,12 +85,30 @@
     margin-bottom: 12px;
     background: #fff;
   }
+  /* Install app */
+  #install-card { display: none; text-align: center; }
+  #install-card p { font-size: 14px; color: #444; margin: 0 0 10px; }
+  #install-card .dismiss { background: none; color: #888; font-weight: 400; font-size: 13px; padding: 6px; margin: 0; }
+  #ios-steps { display: none; text-align: left; font-size: 14px; color: #333; margin: 4px 0 10px; padding-left: 20px; }
+  #ios-steps li { margin-bottom: 6px; }
+  #install-card.highlight { box-shadow: 0 0 0 3px #2c5f2d; }
 </style>
 </head>
 <body>
 
 <h1>Distance & direction finder</h1>
 <p class="sub">Enter coordinates to get the distance and compass bearing from where you are right now.</p>
+
+<div class="card" id="install-card">
+  <p>Install Distance Finder on your phone for one-tap access, even offline.</p>
+  <button id="install-btn">Install app</button>
+  <ol id="ios-steps">
+    <li>Tap the <strong>Share</strong> button (square with an up arrow) in Safari.</li>
+    <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+    <li>Tap <strong>Add</strong>. The app icon appears on your home screen.</li>
+  </ol>
+  <button class="dismiss" id="install-dismiss">Not now</button>
+</div>
 
 <div class="card">
   <div id="loc-status">Getting your location…</div>
@@ -263,6 +286,58 @@ if ('serviceWorker' in navigator) {
     window.location.reload();
   });
 }
+
+// ---- Install app button ----
+(function () {
+  const card = document.getElementById('install-card');
+  const btn = document.getElementById('install-btn');
+  const iosSteps = document.getElementById('ios-steps');
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  const ua = navigator.userAgent;
+  const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const fromInstallLink = new URLSearchParams(location.search).has('install');
+  let deferredPrompt = null;
+
+  if (isStandalone) return; // already running as an installed app
+  if (!fromInstallLink && localStorage.getItem('install-dismissed')) return;
+
+  function show() {
+    card.style.display = 'block';
+    if (fromInstallLink) card.classList.add('highlight');
+  }
+
+  // Android / Chrome / Edge: browser tells us when the app can be installed
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredPrompt = e;
+    show();
+  });
+
+  // iPhone / iPad: no install API, so show Add to Home Screen steps
+  if (isIOS) {
+    btn.textContent = 'How to install on iPhone';
+    show();
+  }
+
+  btn.addEventListener('click', async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      if (choice.outcome === 'accepted') card.style.display = 'none';
+    } else {
+      iosSteps.style.display = 'block';
+      btn.style.display = 'none';
+    }
+  });
+
+  document.getElementById('install-dismiss').addEventListener('click', () => {
+    localStorage.setItem('install-dismissed', '1');
+    card.style.display = 'none';
+  });
+
+  window.addEventListener('appinstalled', () => { card.style.display = 'none'; });
+})();
 
 function toRad(d) { return d * Math.PI / 180; }
 function toDeg(r) { return r * 180 / Math.PI; }
